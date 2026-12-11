@@ -5,7 +5,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 $pdo = db();
 
 if ($method === 'GET') {
-    $stmt = $pdo->query("SELECT id, name, price_per_kg, min_kg, status, created_at FROM services ORDER BY id ASC");
+    $stmt = $pdo->query("SELECT service_id AS id, name, price_per_kg, min_kg, status, created_at FROM services ORDER BY service_id ASC");
     json_out(["services" => $stmt->fetchAll()]);
 }
 
@@ -48,7 +48,7 @@ if ($method === 'PUT') {
         json_out(["error" => "Valid service id is required"], 400);
     }
 
-    $stmt = $pdo->prepare("SELECT * FROM services WHERE id = :id");
+    $stmt = $pdo->prepare("SELECT * FROM services WHERE service_id = :id");
     $stmt->execute([":id" => $id]);
     $existing = $stmt->fetch();
     if (!$existing) {
@@ -67,7 +67,7 @@ if ($method === 'PUT') {
     $update = $pdo->prepare("
         UPDATE services
         SET name = :name, price_per_kg = :price_per_kg, min_kg = :min_kg, status = :status
-        WHERE id = :id
+        WHERE service_id = :id
     ");
     $update->execute([
         ":name" => $name,

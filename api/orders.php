@@ -6,15 +6,15 @@ $method = $_SERVER['REQUEST_METHOD'];
 $pdo = db();
 
 if ($method === 'GET') {
-    require_login();
+    $user = require_login();
     $status = $_GET['status'] ?? null;
     $claimCode = trim($_GET['claim_code'] ?? '');
 
     $sql = "
-        SELECT o.*, s.name AS service_name, s.price_per_kg, u.full_name AS created_by_name
+        SELECT o.*, o.order_id AS id, s.name AS service_name, s.price_per_kg, u.full_name AS created_by_name
         FROM orders o
-        JOIN services s ON o.service_id = s.id
-        JOIN users u ON o.created_by = u.id
+        JOIN services s ON o.service_id = s.service_id
+        JOIN users u ON o.user_id = u.user_id
         WHERE 1=1
     ";
     $params = [];
@@ -28,7 +28,13 @@ if ($method === 'GET') {
         $params[":claim_code"] = $claimCode;
     }
 
-    $sql .= " ORDER BY o.id DESC";
+    // Only admin and staff see every order
+    if (!in_array($user['role'], ['admin', 'staff'], true)) {
+        $sql .= " AND o.customer_id = :customer_id";
+        $params[":customer_id"] = $user['id'];
+    }
+
+    $sql .= " ORDER BY o.order_id DESC";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
 
@@ -52,7 +58,7 @@ if ($method === 'POST') {
         json_out(["error" => "Invalid payment_status"], 400);
     }
 
-    $stmt = $pdo->prepare("SELECT * FROM services WHERE id = :id");
+    $stmt = $pdo->prepare("SELECT * FROM services WHERE service_id = :id");
     $stmt->execute([":id" => $serviceId]);
     $service = $stmt->fetch();
 
@@ -73,8 +79,8 @@ if ($method === 'POST') {
     $pdo->beginTransaction();
     try {
         $insert = $pdo->prepare("
-            INSERT INTO orders (claim_code, customer_name, customer_phone, service_id, weight_kg, total_amount, status, payment_status, created_by)
-            VALUES (:claim_code, :customer_name, :customer_phone, :service_id, :weight_kg, :total_amount, 'received', :payment_status, :created_by)
+            INSERT INTO orders (claim_code, customer_name, customer_phone, service_id, weight_kg, total_amount, status, payment_status, user_id)
+            VALUES (:claim_code, :customer_name, :customer_phone, :service_id, :weight_kg, :total_amount, 'received', :payment_status, :user_id)
         ");
         $insert->execute([
             ":claim_code" => $claimCode,
@@ -84,7 +90,7 @@ if ($method === 'POST') {
             ":weight_kg" => $weightKg,
             ":total_amount" => $totalAmount,
             ":payment_status" => $paymentStatus,
-            ":created_by" => $user['id']
+            ":user_id" => $user['id']
         ]);
 
         $orderId = (int)$pdo->lastInsertId();
@@ -112,7 +118,7 @@ if ($method === 'PUT') {
         json_out(["error" => "Valid order id is required"], 400);
     }
 
-    $stmt = $pdo->prepare("SELECT * FROM orders WHERE id = :id");
+    $stmt = $pdo->prepare("SELECT * FROM orders WHERE order_id = :id");
     $stmt->execute([":id" => $id]);
     $order = $stmt->fetch();
     if (!$order) {
@@ -140,7 +146,7 @@ if ($method === 'PUT') {
         $update = $pdo->prepare("
             UPDATE orders
             SET status = :status, payment_status = :payment_status, claimed_at = :claimed_at
-            WHERE id = :id
+            WHERE order_id = :id
         ");
         $update->execute([
             ":status" => $nextStatus,
@@ -180,7 +186,7 @@ if ($method === 'DELETE') {
         json_out(["error" => "Valid order id is required"], 400);
     }
 
-    $stmt = $pdo->prepare("SELECT id FROM orders WHERE id = :id");
+    $stmt = $pdo->prepare("SELECT order_id FROM orders WHERE order_id = :id");
     $stmt->execute([":id" => $id]);
     if (!$stmt->fetch()) {
         json_out(["error" => "Order not found"], 404);
@@ -189,7 +195,7 @@ if ($method === 'DELETE') {
     $pdo->beginTransaction();
     try {
         $pdo->prepare("DELETE FROM status_logs WHERE order_id = :id")->execute([":id" => $id]);
-        $pdo->prepare("DELETE FROM orders WHERE id = :id")->execute([":id" => $id]);
+        $pdo->prepare("DELETE FROM orders WHERE order_id = :id")->execute([":id" => $id]);
         $pdo->commit();
         json_out(["message" => "Order deleted", "id" => $id]);
     } catch (Throwable $e) {

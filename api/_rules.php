@@ -40,14 +40,14 @@ function validate_order_transition(array $order, string $nextStatus, string $nex
 
 function log_status_change(PDO $pdo, int $orderId, ?string $oldStatus, string $newStatus, int $userId, ?string $remarks = null): void {
     $stmt = $pdo->prepare("
-        INSERT INTO status_logs (order_id, old_status, new_status, changed_by, remarks)
-        VALUES (:order_id, :old_status, :new_status, :changed_by, :remarks)
+        INSERT INTO status_logs (order_id, old_status, new_status, user_id, remarks)
+        VALUES (:order_id, :old_status, :new_status, :user_id, :remarks)
     ");
     $stmt->execute([
         ":order_id" => $orderId,
         ":old_status" => $oldStatus,
         ":new_status" => $newStatus,
-        ":changed_by" => $userId,
+        ":user_id" => $userId,
         ":remarks" => $remarks,
     ]);
 }

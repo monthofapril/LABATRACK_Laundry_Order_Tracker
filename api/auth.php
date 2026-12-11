@@ -47,7 +47,7 @@ if ($method === 'POST') {
     }
 
     $pdo = db();
-    $stmt = $pdo->prepare("SELECT id, username, full_name, password_hash, role FROM users WHERE username = :username LIMIT 1");
+    $stmt = $pdo->prepare("SELECT user_id AS id, username, full_name, password_hash, role FROM users WHERE username = :username LIMIT 1");
     $stmt->execute([":username" => $username]);
     $user = $stmt->fetch();
 
