@@ -1,10 +1,18 @@
 // frontend/src/components/OrdersList.jsx
-import { useCallback, useEffect, useState } from 'react';
-import { api, formatRuleError } from '../api';
+import { useCallback, useEffect, useState } from "react";
+import { api, formatRuleError } from "../api";
+import "./LaundryPanels.css";
 
-const ORDER_STATUSES = ['received', 'washing', 'drying', 'ready', 'claimed'];
+const ORDER_STATUSES = [
+  "received",
+  "washing",
+  "drying",
+  "folding",
+  "ready",
+  "claimed",
+];
 
-function extractList(data, keys = ['orders', 'data', 'items']) {
+function extractList(data, keys = ["orders", "data", "items"]) {
   if (Array.isArray(data)) return data;
   for (const k of keys) {
     if (Array.isArray(data?.[k])) return data[k];
@@ -12,45 +20,60 @@ function extractList(data, keys = ['orders', 'data', 'items']) {
   return [];
 }
 
-function extractRecord(data, keys = ['order', 'data', 'item']) {
-  if (!data || typeof data !== 'object') return null;
+function extractRecord(data, keys = ["order", "data", "item"]) {
+  if (!data || typeof data !== "object") return null;
   for (const k of keys) {
-    if (data[k] && typeof data[k] === 'object' && !Array.isArray(data[k])) return data[k];
+    if (data[k] && typeof data[k] === "object" && !Array.isArray(data[k]))
+      return data[k];
   }
   return data.id !== undefined ? data : null;
 }
 
 function isServiceInactive(svc) {
-  return svc?.status === 'inactive' || svc?.is_active === 0 || svc?.is_active === false;
+  return (
+    svc?.status === "inactive" ||
+    svc?.is_active === 0 ||
+    svc?.is_active === false
+  );
 }
 
 function isOrderPaid(order) {
   return (
     order?.is_paid === true ||
     order?.is_paid === 1 ||
-    String(order?.payment_status || '').toLowerCase() === 'paid'
+    String(order?.payment_status || "").toLowerCase() === "paid"
   );
 }
 
+function statusOf(order) {
+  return String(order?.status || "received").toLowerCase();
+}
+
 export default function OrdersList({ user }) {
+  const canManageOrders = user?.role === "admin" || user?.role === "staff";
+  const isAdmin = user?.role === "admin";
+
   const [orders, setOrders] = useState([]);
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [errorStatus, setErrorStatus] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const [customerName, setCustomerName] = useState('');
-  const [serviceId, setServiceId] = useState('');
-  const [quantity, setQuantity] = useState('1');
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [serviceId, setServiceId] = useState("");
+  const [weightKg, setWeightKg] = useState("1");
 
   const [editingId, setEditingId] = useState(null);
-  const [editStatus, setEditStatus] = useState('received');
+  const [editStatus, setEditStatus] = useState("received");
   const [editPaid, setEditPaid] = useState(false);
-  const [editNotes, setEditNotes] = useState('');
+  const [editRemarks, setEditRemarks] = useState("");
 
   const [expandedLogsOrderId, setExpandedLogsOrderId] = useState(null);
   const [logsByOrderId, setLogsByOrderId] = useState({});
+
+  const [filter, setFilter] = useState("all");
 
   function recordError(err, fallback) {
     setErrorStatus(err?.status || null);
@@ -59,20 +82,25 @@ export default function OrdersList({ user }) {
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setError("");
     setErrorStatus(null);
     try {
       const [ordersData, servicesData] = await Promise.all([
-        api.get('/api/orders.php'),
-        api.get('/api/services.php').catch(() => []),
+        api.get("/api/orders.php"),
+        canManageOrders
+          ? api.get("/api/services.php").catch(() => [])
+          : Promise.resolve([]),
       ]);
-      const orderList = extractList(ordersData, ['orders', 'data', 'items']);
-      const serviceList = extractList(servicesData, ['services', 'data', 'items']);
+      const orderList = extractList(ordersData, ["orders", "data", "items"]);
+      const serviceList = extractList(servicesData, [
+        "services",
+        "data",
+        "items",
+      ]);
 
       setOrders(orderList);
       setServices(serviceList);
 
-      // Seed status_logs map if orders already include status_logs arrays
       const initialLogs = {};
       for (const ord of orderList) {
         if (Array.isArray(ord.status_logs)) {
@@ -84,15 +112,16 @@ export default function OrdersList({ user }) {
       }
 
       if (serviceList.length > 0 && !serviceId) {
-        const firstActive = serviceList.find((s) => !isServiceInactive(s)) || serviceList[0];
+        const firstActive =
+          serviceList.find((s) => !isServiceInactive(s)) || serviceList[0];
         setServiceId(String(firstActive.id));
       }
     } catch (err) {
-      recordError(err, 'Failed to load orders.');
+      recordError(err, "Failed to load orders.");
     } finally {
       setLoading(false);
     }
-  }, [serviceId]);
+  }, [canManageOrders, serviceId]);
 
   useEffect(() => {
     loadOrders();
@@ -105,7 +134,7 @@ export default function OrdersList({ user }) {
     }
     try {
       const detail = await api.get(`/api/orders.php?id=${orderId}`);
-      const rec = extractRecord(detail, ['order', 'data', 'item']);
+      const rec = extractRecord(detail, ["order", "data", "item"]);
       const logs = rec?.status_logs || detail?.status_logs;
       if (Array.isArray(logs)) {
         setLogsByOrderId((prev) => ({ ...prev, [orderId]: logs }));
@@ -117,34 +146,28 @@ export default function OrdersList({ user }) {
 
   async function handleCreate(e) {
     e.preventDefault();
-    if (!customerName.trim()) return;
+    if (!canManageOrders || !customerName.trim()) return;
     setSaving(true);
-    setError('');
+    setError("");
     setErrorStatus(null);
     try {
-      const res = await api.post('/api/orders.php', {
+      const res = await api.post("/api/orders.php", {
         customer_name: customerName.trim(),
+        customer_phone: customerPhone.trim() || "09000000000",
         service_id: serviceId ? Number(serviceId) : null,
-        quantity: Number(quantity) || 1,
+        weight_kg: Number(weightKg) || 1,
       });
-      setCustomerName('');
-      setQuantity('1');
+      setCustomerName("");
+      setCustomerPhone("");
+      setWeightKg("");
 
       if (Array.isArray(res?.orders)) {
         setOrders(res.orders);
       } else {
-        const created = extractRecord(res, ['order', 'data', 'item']);
-        if (created) {
-          setOrders((prev) => [created, ...prev]);
-          if (Array.isArray(created.status_logs)) {
-            setLogsByOrderId((prev) => ({ ...prev, [created.id]: created.status_logs }));
-          }
-        } else {
-          await loadOrders();
-        }
+        await loadOrders();
       }
     } catch (err) {
-      recordError(err, 'Failed to create order.');
+      recordError(err, "Failed to create order.");
     } finally {
       setSaving(false);
     }
@@ -152,31 +175,33 @@ export default function OrdersList({ user }) {
 
   function startEdit(order) {
     setEditingId(order.id);
-    setEditStatus(order.status || 'received');
+    setEditStatus(order.status || "received");
     setEditPaid(isOrderPaid(order));
-    setEditNotes(order.notes || order.remarks || '');
+    setEditRemarks(order.remarks || order.notes || "");
   }
 
   async function handleUpdate(e, id) {
     e.preventDefault();
+    if (!canManageOrders) return;
     setSaving(true);
-    setError('');
+    setError("");
     setErrorStatus(null);
     try {
       const res = await api.put(`/api/orders.php?id=${id}`, {
         id,
         status: editStatus,
-        payment_status: editPaid ? 'paid' : 'unpaid',
-        is_paid: editPaid,
-        notes: editNotes,
+        payment_status: editPaid ? "paid" : "unpaid",
+        remarks: editRemarks,
       });
       setEditingId(null);
 
-      const updated = extractRecord(res, ['order', 'data', 'item']);
+      const updated = extractRecord(res, ["order", "data", "item"]);
       if (Array.isArray(res?.orders)) {
         setOrders(res.orders);
       } else if (updated) {
-        setOrders((prev) => prev.map((item) => (item.id === id ? { ...item, ...updated } : item)));
+        setOrders((prev) =>
+          prev.map((item) => (item.id === id ? { ...item, ...updated } : item)),
+        );
       } else {
         setOrders((prev) =>
           prev.map((item) =>
@@ -184,54 +209,63 @@ export default function OrdersList({ user }) {
               ? {
                   ...item,
                   status: editStatus,
-                  payment_status: editPaid ? 'paid' : 'unpaid',
-                  is_paid: editPaid,
-                  notes: editNotes,
+                  payment_status: editPaid ? "paid" : "unpaid",
+                  remarks: editRemarks,
                 }
-              : item
-          )
+              : item,
+          ),
         );
       }
       await refreshLogsForOrder(id, updated?.status_logs || res?.status_logs);
     } catch (err) {
-      recordError(err, 'Failed to update order.');
+      recordError(err, "Failed to update order.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleClaimOrder(order) {
+    if (!canManageOrders) return;
     setSaving(true);
-    setError('');
+    setError("");
     setErrorStatus(null);
     try {
       const res = await api.put(`/api/orders.php?id=${order.id}`, {
         id: order.id,
-        action: 'claim',
-        status: 'claimed',
+        action: "claim",
+        status: "claimed",
       });
-      const updated = extractRecord(res, ['order', 'data', 'item']);
+      const updated = extractRecord(res, ["order", "data", "item"]);
       if (Array.isArray(res?.orders)) {
         setOrders(res.orders);
       } else if (updated) {
-        setOrders((prev) => prev.map((item) => (item.id === order.id ? { ...item, ...updated } : item)));
+        setOrders((prev) =>
+          prev.map((item) =>
+            item.id === order.id ? { ...item, ...updated } : item,
+          ),
+        );
       } else {
         setOrders((prev) =>
-          prev.map((item) => (item.id === order.id ? { ...item, status: 'claimed' } : item))
+          prev.map((item) =>
+            item.id === order.id ? { ...item, status: "claimed" } : item,
+          ),
         );
       }
-      await refreshLogsForOrder(order.id, updated?.status_logs || res?.status_logs);
+      await refreshLogsForOrder(
+        order.id,
+        updated?.status_logs || res?.status_logs,
+      );
     } catch (err) {
-      recordError(err, 'Unable to claim order.');
+      recordError(err, "Unable to claim order.");
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete(id) {
-    if (!window.confirm('Delete this order?')) return;
+    if (!isAdmin || !window.confirm("Delete this order?")) return;
     setSaving(true);
-    setError('');
+    setError("");
     setErrorStatus(null);
     try {
       const res = await api.del(`/api/orders.php?id=${id}`);
@@ -241,7 +275,7 @@ export default function OrdersList({ user }) {
         setOrders((prev) => prev.filter((item) => item.id !== id));
       }
     } catch (err) {
-      recordError(err, 'Failed to delete order.');
+      recordError(err, "Failed to delete order.");
     } finally {
       setSaving(false);
     }
@@ -256,125 +290,201 @@ export default function OrdersList({ user }) {
   }
 
   if (loading) {
-    return <p style={styles.status}>Loading...</p>;
-  }
-
-  if (error && orders.length === 0) {
     return (
-      <div style={styles.errorBox}>
-        <p style={{ margin: '0 0 0.5rem' }}>
-          {errorStatus ? `[${errorStatus}] ` : ''}
-          {error}
-        </p>
-        <button type="button" onClick={loadOrders} style={styles.retryBtn}>
-          Retry
-        </button>
+      <div className="lt-panel">
+        <p className="lt-loading">Loading orders…</p>
       </div>
     );
   }
 
-  return (
-    <div>
-      {error && (
-        <div style={{ ...styles.errorBox, marginBottom: '0.75rem' }} role="alert">
-          <p style={{ margin: 0 }}>
-            <strong>{errorStatus ? `HTTP ${errorStatus}: ` : 'Rule Notice: '}</strong>
+  if (error && orders.length === 0) {
+    return (
+      <div className="lt-panel">
+        <div className="lt-alert" role="alert">
+          <p>
+            {errorStatus ? `[${errorStatus}] ` : ""}
             {error}
           </p>
+          <button
+            type="button"
+            onClick={loadOrders}
+            className="lt-btn lt-btn--sm"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const counts = ORDER_STATUSES.reduce((acc, st) => {
+    acc[st] = orders.filter((o) => statusOf(o) === st).length;
+    return acc;
+  }, {});
+  const visibleOrders =
+    filter === "all" ? orders : orders.filter((o) => statusOf(o) === filter);
+
+  return (
+    <div className="lt-panel">
+      <div className="lt-panel-head">
+        <h2>Laundry Orders</h2>
+        <span className="lt-count">
+          {orders.length} {orders.length === 1 ? "order" : "orders"}
+        </span>
+      </div>
+
+      {error && (
+        <div className="lt-alert lt-alert--row" role="alert">
+          <p>
+            <strong>
+              {errorStatus ? `HTTP ${errorStatus}: ` : "Rule Notice: "}
+            </strong>
+            {error}
+          </p>
+          <button
+            type="button"
+            className="lt-alert-close"
+            aria-label="Dismiss message"
+            onClick={() => {
+              setError("");
+              setErrorStatus(null);
+            }}
+          >
+            ×
+          </button>
         </div>
       )}
 
-      {/* Create Order Form */}
-      <form onSubmit={handleCreate} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-        <input
-          type="text"
-          placeholder="Customer / boarder name"
-          value={customerName}
-          onChange={(e) => setCustomerName(e.target.value)}
-          required
-        />
-        {services.length > 0 && (
-          <select value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
-            {services.map((svc) => {
-              const inactive = isServiceInactive(svc);
-              return (
-                <option key={svc.id} value={svc.id}>
-                  {svc.name || svc.service_name} — PHP {Number(svc.price ?? svc.rate ?? 0).toFixed(2)}
-                  {inactive ? ' (Inactive)' : ''}
-                </option>
-              );
-            })}
-          </select>
-        )}
-        <input
-          type="number"
-          step="0.1"
-          min="0.1"
-          placeholder="Qty / kg"
-          value={quantity}
-          onChange={(e) => setQuantity(e.target.value)}
-          style={{ width: '90px' }}
-          required
-        />
-        <button type="submit" disabled={saving}>
-          {saving ? 'Saving...' : 'New Order'}
-        </button>
-      </form>
+      {canManageOrders && (
+        <form onSubmit={handleCreate} className="lt-card-box lt-toolbar">
+          <input
+            type="text"
+            className="lt-input"
+            placeholder="Customer Name"
+            value={customerName}
+            onChange={(e) => setCustomerName(e.target.value)}
+            required
+          />
+          <input
+            type="text"
+            className="lt-input"
+            placeholder="Phone (e.g. 09171234567)"
+            value={customerPhone}
+            onChange={(e) => setCustomerPhone(e.target.value)}
+          />
+          {services.length > 0 && (
+            <select
+              className="lt-select"
+              value={serviceId}
+              onChange={(e) => setServiceId(e.target.value)}
+            >
+              {services.map((svc) => {
+                const inactive = isServiceInactive(svc);
+                return (
+                  <option key={svc.id} value={svc.id}>
+                    {svc.name || svc.service_name} — PHP{" "}
+                    {Number(svc.price_per_kg ?? svc.price ?? 0).toFixed(2)}/kg
+                    {inactive ? " (Inactive)" : ""}
+                  </option>
+                );
+              })}
+            </select>
+          )}
+          <input
+            type="number"
+            className="lt-input lt-input--qty"
+            step="0.1"
+            min="0.1"
+            placeholder="Weight (kg)"
+            value={weightKg}
+            onChange={(e) => setWeightKg(e.target.value)}
+            required
+          />
+          <button type="submit" className="lt-btn" disabled={saving}>
+            {saving ? "Saving..." : "New Order"}
+          </button>
+        </form>
+      )}
+
+      {orders.length > 0 && (
+        <div
+          className="lt-filters"
+          role="group"
+          aria-label="Filter orders by status"
+        >
+          <button
+            type="button"
+            className="lt-chip"
+            aria-pressed={filter === "all"}
+            onClick={() => setFilter("all")}
+          >
+            All<span className="lt-chip-count">{orders.length}</span>
+          </button>
+          {ORDER_STATUSES.map((st) => (
+            <button
+              key={st}
+              type="button"
+              className="lt-chip"
+              aria-pressed={filter === st}
+              onClick={() => setFilter(st)}
+              style={{ textTransform: "capitalize" }}
+            >
+              {st}
+              <span className="lt-chip-count">{counts[st]}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {orders.length === 0 ? (
-        <p style={styles.status}>No laundry orders yet.</p>
+        <div className="lt-card-box">
+          <p className="lt-empty">No laundry orders yet.</p>
+        </div>
+      ) : visibleOrders.length === 0 ? (
+        <div className="lt-card-box">
+          <p className="lt-empty">No {filter} orders right now.</p>
+        </div>
       ) : (
-        <table style={styles.table}>
-          <thead>
-            <tr>
-              <th style={styles.th}>Claim Code</th>
-              <th style={styles.th}>Customer</th>
-              <th style={styles.th}>Total</th>
-              <th style={styles.th}>Payment</th>
-              <th style={styles.th}>Status</th>
-              <th style={styles.th}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.map((order) => {
-              const paid = isOrderPaid(order);
-              const claimed = String(order.status || '').toLowerCase() === 'claimed';
-              const logs = logsByOrderId[order.id] || order.status_logs || [];
+        <div className="lt-order-list">
+          {visibleOrders.map((order) => {
+            const paid = isOrderPaid(order);
+            const claimed = statusOf(order) === "claimed";
+            const logs = logsByOrderId[order.id] || order.status_logs || [];
 
-              return (
-                <FragmentRow
-                  key={order.id ?? order.claim_code}
-                  order={order}
-                  paid={paid}
-                  claimed={claimed}
-                  logs={logs}
-                  isEditing={editingId === order.id}
-                  isLogsOpen={expandedLogsOrderId === order.id}
-                  editStatus={editStatus}
-                  setEditStatus={setEditStatus}
-                  editPaid={editPaid}
-                  setEditPaid={setEditPaid}
-                  editNotes={editNotes}
-                  setEditNotes={setEditNotes}
-                  saving={saving}
-                  user={user}
-                  onStartEdit={() => startEdit(order)}
-                  onCancelEdit={() => setEditingId(null)}
-                  onSaveEdit={(e) => handleUpdate(e, order.id)}
-                  onClaim={() => handleClaimOrder(order)}
-                  onDelete={() => handleDelete(order.id)}
-                  onToggleLogs={() => toggleLogs(order)}
-                />
-              );
-            })}
-          </tbody>
-        </table>
+            return (
+              <OrderCard
+                key={order.id ?? order.claim_code}
+                order={order}
+                paid={paid}
+                claimed={claimed}
+                logs={logs}
+                isEditing={editingId === order.id}
+                isLogsOpen={expandedLogsOrderId === order.id}
+                editStatus={editStatus}
+                setEditStatus={setEditStatus}
+                editPaid={editPaid}
+                setEditPaid={setEditPaid}
+                editRemarks={editRemarks}
+                setEditRemarks={setEditRemarks}
+                saving={saving}
+                canManageOrders={canManageOrders}
+                isAdmin={isAdmin}
+                onStartEdit={() => startEdit(order)}
+                onCancelEdit={() => setEditingId(null)}
+                onSaveEdit={(e) => handleUpdate(e, order.id)}
+                onClaim={() => handleClaimOrder(order)}
+                onDelete={() => handleDelete(order.id)}
+                onToggleLogs={() => toggleLogs(order)}
+              />
+            );
+          })}
+        </div>
       )}
     </div>
   );
 }
 
-function FragmentRow({
+function OrderCard({
   order,
   paid,
   claimed,
@@ -385,10 +495,11 @@ function FragmentRow({
   setEditStatus,
   editPaid,
   setEditPaid,
-  editNotes,
-  setEditNotes,
+  editRemarks,
+  setEditRemarks,
   saving,
-  user,
+  canManageOrders,
+  isAdmin,
   onStartEdit,
   onCancelEdit,
   onSaveEdit,
@@ -396,24 +507,62 @@ function FragmentRow({
   onDelete,
   onToggleLogs,
 }) {
+  const statusKey = statusOf(order);
+  const stepIndex = ORDER_STATUSES.indexOf(statusKey);
+  const remarks = order.remarks || order.notes;
+
   return (
-    <>
-      <tr>
-        <td style={styles.td}><code>{order.claim_code || order.code || `#${order.id}`}</code></td>
-        <td style={styles.td}>{order.customer_name || order.customer || '-'}</td>
-        <td style={styles.td}>PHP {Number(order.total_amount ?? order.total ?? 0).toFixed(2)}</td>
-        <td style={styles.td}>{paid ? 'Paid' : 'Unpaid'}</td>
-        <td style={styles.td}>
-          {isEditing ? (
-            <form onSubmit={onSaveEdit} style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <select value={editStatus} onChange={(e) => setEditStatus(e.target.value)}>
+    <article className={`lt-order lt-order--${statusKey}`}>
+      <div className="lt-order-top">
+        <span className="lt-code">
+          {order.claim_code || order.code || `#${order.id}`}
+        </span>
+        <h3 className="lt-order-customer">
+          {order.customer_name || order.customer || "-"}
+        </h3>
+        <span className="lt-order-total">
+          PHP {Number(order.total_amount ?? order.total ?? 0).toFixed(2)}
+        </span>
+      </div>
+
+      {remarks && <p className="lt-order-notes">{remarks}</p>}
+
+      <ol className="lt-track" aria-label={`Order progress: ${statusKey}`}>
+        {ORDER_STATUSES.map((st, i) => (
+          <li
+            key={st}
+            className={
+              i < stepIndex ? "is-done" : i === stepIndex ? "is-current" : ""
+            }
+          >
+            <span className="lt-track-dot" />
+            <span className="lt-track-label">{st}</span>
+          </li>
+        ))}
+      </ol>
+
+      <div className="lt-order-bottom">
+        <div className="lt-order-badges">
+          <span
+            className={`lt-badge ${paid ? "lt-badge--paid" : "lt-badge--unpaid"}`}
+          >
+            {paid ? "Paid" : "Unpaid"}
+          </span>
+
+          {isEditing && canManageOrders ? (
+            <form onSubmit={onSaveEdit} className="lt-inline-form">
+              <select
+                className="lt-select lt-select--sm"
+                value={editStatus}
+                onChange={(e) => setEditStatus(e.target.value)}
+              >
                 {ORDER_STATUSES.map((st) => (
                   <option key={st} value={st}>
                     {st}
                   </option>
                 ))}
               </select>
-              <label style={{ fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+              <label className="lt-check">
                 <input
                   type="checkbox"
                   checked={editPaid}
@@ -423,90 +572,105 @@ function FragmentRow({
               </label>
               <input
                 type="text"
-                placeholder="Notes"
-                value={editNotes}
-                onChange={(e) => setEditNotes(e.target.value)}
-                style={{ width: '120px' }}
+                className="lt-input lt-input--sm"
+                placeholder="Remarks"
+                value={editRemarks}
+                onChange={(e) => setEditRemarks(e.target.value)}
+                style={{ width: "130px" }}
               />
-              <button type="submit" disabled={saving}>Save</button>
-              <button type="button" onClick={onCancelEdit}>Cancel</button>
+              <button
+                type="submit"
+                className="lt-btn lt-btn--sm"
+                disabled={saving}
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                className="lt-btn lt-btn--sm lt-btn--soft"
+                onClick={onCancelEdit}
+              >
+                Cancel
+              </button>
             </form>
           ) : (
-            order.status || 'received'
+            <span className={`lt-badge lt-badge--${statusKey}`}>
+              {statusKey}
+            </span>
           )}
-        </td>
-        <td style={styles.td}>
-          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-            {!isEditing && (
-              <button type="button" onClick={onStartEdit}>
-                Edit
-              </button>
-            )}
+        </div>
+
+        <div className="lt-actions">
+          {canManageOrders && !isEditing && (
             <button
               type="button"
+              className="lt-btn lt-btn--sm lt-btn--soft"
+              onClick={onStartEdit}
+            >
+              Edit
+            </button>
+          )}
+          {canManageOrders && (
+            <button
+              type="button"
+              className="lt-btn lt-btn--sm"
               disabled={saving || claimed}
               onClick={onClaim}
-              title={claimed ? 'Already claimed' : 'Mark order as claimed (requires ready + paid)'}
+              title={
+                claimed
+                  ? "Already claimed"
+                  : "Mark order as claimed (requires ready + paid)"
+              }
             >
-              {claimed ? 'Claimed' : 'Claim'}
+              {claimed ? "Claimed" : "Claim"}
             </button>
-            <button type="button" onClick={onToggleLogs}>
-              {isLogsOpen ? 'Hide Logs' : 'Logs'}
+          )}
+          <button
+            type="button"
+            className="lt-btn lt-btn--sm lt-btn--soft"
+            onClick={onToggleLogs}
+          >
+            {isLogsOpen ? "Hide Logs" : "Logs"}
+          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              className="lt-btn lt-btn--sm lt-btn--danger"
+              disabled={saving}
+              onClick={onDelete}
+            >
+              Delete
             </button>
-            {user?.role === 'admin' && (
-              <button type="button" disabled={saving} onClick={onDelete}>
-                Delete
-              </button>
-            )}
-          </div>
-        </td>
-      </tr>
+          )}
+        </div>
+      </div>
+
       {isLogsOpen && (
-        <tr>
-          <td colSpan={6} style={{ ...styles.td, backgroundColor: '#f8fafc' }}>
-            <strong style={{ fontSize: '0.82rem', color: '#334155' }}>Status History (`status_logs`):</strong>
-            {logs.length === 0 ? (
-              <p style={{ margin: '0.25rem 0 0', fontSize: '0.82rem', color: '#64748b' }}>
-                No status log entries returned for this order.
-              </p>
-            ) : (
-              <ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.1rem', fontSize: '0.82rem', color: '#1e293b' }}>
-                {logs.map((entry, idx) => (
-                  <li key={entry.id ?? idx}>
-                    <strong>{entry.status || entry.to_status}</strong>
-                    {entry.changed_at || entry.created_at ? ` — ${entry.changed_at || entry.created_at}` : ''}
-                    {entry.notes ? ` (${entry.notes})` : ''}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </td>
-        </tr>
+        <div className="lt-order-logs">
+          <span className="lt-logs-title">Status history</span>
+          {logs.length === 0 ? (
+            <p className="lt-logs-empty">
+              No status log entries returned for this order.
+            </p>
+          ) : (
+            <ul className="lt-logs">
+              {logs.map((entry, idx) => (
+                <li key={entry.id ?? idx}>
+                  <strong>
+                    {entry.new_status || entry.status || entry.to_status}
+                  </strong>
+                  {entry.changed_at || entry.created_at
+                    ? ` — ${entry.changed_at || entry.created_at}`
+                    : ""}
+                  {entry.remarks || entry.notes
+                    ? ` (${entry.remarks || entry.notes})`
+                    : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
-    </>
+    </article>
   );
 }
-
-const styles = {
-  status: { margin: 0, color: '#475569', fontSize: '0.95rem' },
-  errorBox: {
-    padding: '0.85rem 1rem',
-    borderRadius: '6px',
-    backgroundColor: '#fef2f2',
-    border: '1px solid #fecaca',
-    color: '#b91c1c',
-    fontSize: '0.9rem',
-  },
-  retryBtn: {
-    padding: '0.35rem 0.75rem',
-    borderRadius: '5px',
-    border: '1px solid #fca5a5',
-    backgroundColor: '#ffffff',
-    color: '#991b1b',
-    cursor: 'pointer',
-    fontWeight: 500,
-  },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' },
-  th: { textAlign: 'left', padding: '0.55rem', borderBottom: '1px solid #e2e8f0', color: '#475569' },
-  td: { padding: '0.55rem', borderBottom: '1px solid #f1f5f9', color: '#0f172a', verticalAlign: 'top' },
-};

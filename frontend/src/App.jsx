@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, setUnauthorizedHandler } from "./api.js";
+import AppHeader from "./components/AppHeader.jsx";
+import LoginForm from "./components/LoginForm.jsx";
 import OrderList from "./components/OrderList.jsx";
 import ServiceList from "./components/ServiceList.jsx";
-import ServicesList from "./components/ServicesList.jsx";
 
 const isStaging = window.location.hostname.includes("-dev.");
 
@@ -73,6 +74,10 @@ export default function App() {
           </div>
         )}
         <LoginForm
+          onSuccess={(loggedInUser) => {
+            setUser(loggedInUser);
+            setActiveTab("orders");
+          }}
           onLoginSuccess={(loggedInUser) => {
             setUser(loggedInUser);
             setActiveTab("orders");
@@ -84,6 +89,11 @@ export default function App() {
 
   const isAdmin = user.role === "admin";
 
+  const tabs = [
+    { id: "orders", label: "Orders" },
+    ...(isAdmin ? [{ id: "services", label: "Services" }] : []),
+  ];
+
   return (
     <main className="wrap">
       {isStaging && (
@@ -92,42 +102,17 @@ export default function App() {
         </div>
       )}
 
-      <header
-        className="row"
-        style={{ justifyContent: "space-between", alignItems: "center" }}
-      >
-        <div>
-          <h1>LabaTrack</h1>
-          <p className="muted">
-            Signed in as <strong>{user.username}</strong> ({user.role})
-          </p>
-        </div>
-        <button type="button" onClick={handleLogout} disabled={loggingOut}>
-          {loggingOut ? "Logging out…" : "Logout"}
-        </button>
-      </header>
+      <AppHeader
+        user={user}
+        tabs={tabs}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        onLogout={handleLogout}
+        loggingOut={loggingOut}
+      />
 
-      <nav className="row" style={{ gap: "0.5rem", marginBottom: "1rem" }}>
-        <button
-          type="button"
-          className={activeTab === "orders" ? "" : "ghost"}
-          onClick={() => setActiveTab("orders")}
-        >
-          Orders
-        </button>
-        {isAdmin && (
-          <button
-            type="button"
-            className={activeTab === "services" ? "" : "ghost"}
-            onClick={() => setActiveTab("services")}
-          >
-            Services (Admin)
-          </button>
-        )}
-      </nav>
-
-      {activeTab === "orders" && <OrdersList user={user} />}
-      {activeTab === "services" && isAdmin && <ServicesList user={user} />}
+      {activeTab === "orders" && <OrderList user={user} />}
+      {activeTab === "services" && isAdmin && <ServiceList user={user} />}
     </main>
   );
 }

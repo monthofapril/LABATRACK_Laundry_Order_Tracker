@@ -61,8 +61,8 @@ CREATE TABLE status_logs (
 -- Users (Password for all test accounts is: password123)
 INSERT INTO users (username, full_name, password_hash, role) VALUES
 ('admin', 'April Guilot (Admin)', '$2y$10$IvunPLTH4mKLF.ZN7n0jG7PPAOhSoyEHWYEmbFGjfDhpIc1bjK', 'admin'),
-('staff1', 'Amber Bautista (Staff)', '$2y$10$IvunPLTH4mKLF.ZN7n0jG7PPAOhSoyEHWYEmbFGjfDhpIc1bjK', 'staff'),
-('staff2', 'Benedict Sy (Staff)', '$2y$10$IvunPLTH4mKLF.ZN7n0jG7PPAOhSoyEHWYEmbFGjfDhpIc1bjK', 'staff');
+('customer', 'Amber Bautista (Staff)', '$2y$10$IvunPLTH4mKLF.ZN7n0jG7PPAOhSoyEHWYEmbFGjfDhpIc1bjK', 'customer'),
+('user', 'Benedict Sy (Staff)', '$2y$10$IvunPLTH4mKLF.ZN7n0jG7PPAOhSoyEHWYEmbFGjfDhpIc1bjK', 'user');
 
 -- Services (Includes an 'inactive' service to test rule failure when creating orders)
 INSERT INTO services (name, price_per_kg, min_kg, status) VALUES

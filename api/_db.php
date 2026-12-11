@@ -49,4 +49,3 @@ function json_out($data, int $code = 200): void {
     exit;
 }
 
-//made changes

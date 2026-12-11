@@ -3,9 +3,31 @@ require_once __DIR__ . "/_auth.php";
 
 $method = $_SERVER['REQUEST_METHOD'];
 
+function destroy_user_session(): void {
+    $_SESSION = [];
+    if (ini_get("session.use_cookies")) {
+        $params = session_get_cookie_params();
+        setcookie(
+            session_name(),
+            '',
+            time() - 42000,
+            $params["path"],
+            $params["domain"],
+            $params["secure"],
+            $params["httponly"]
+        );
+    }
+    session_destroy();
+}
+
 if ($method === 'GET') {
     $user = require_login();
     json_out(["user" => $user]);
+}
+
+if ($method === 'DELETE') {
+    destroy_user_session();
+    json_out(["message" => "Logged out successfully"]);
 }
 
 if ($method === 'POST') {
@@ -13,12 +35,7 @@ if ($method === 'POST') {
     $action = $input['action'] ?? 'login';
 
     if ($action === 'logout') {
-        $_SESSION = [];
-        if (ini_get("session.use_cookies")) {
-            $params = session_get_cookie_params();
-            setcookie(session_name(), '', time() - 42000, $params["path"], $params["domain"], $params["secure"], $params["httponly"]);
-        }
-        session_destroy();
+        destroy_user_session();
         json_out(["message" => "Logged out successfully"]);
     }
 

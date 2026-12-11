@@ -173,4 +173,27 @@ if ($method === 'PUT') {
     }
 }
 
-json_out(["error" => "Method not allowed"], 405);
+if ($method === 'DELETE') {
+    require_role('admin');
+    $id = (int)($_GET['id'] ?? 0);
+    if ($id <= 0) {
+        json_out(["error" => "Valid order id is required"], 400);
+    }
+
+    $stmt = $pdo->prepare("SELECT id FROM orders WHERE id = :id");
+    $stmt->execute([":id" => $id]);
+    if (!$stmt->fetch()) {
+        json_out(["error" => "Order not found"], 404);
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("DELETE FROM status_logs WHERE order_id = :id")->execute([":id" => $id]);
+        $pdo->prepare("DELETE FROM orders WHERE id = :id")->execute([":id" => $id]);
+        $pdo->commit();
+        json_out(["message" => "Order deleted", "id" => $id]);
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        json_out(["error" => "Failed to delete order", "details" => $e->getMessage()], 500);
+    }
+}

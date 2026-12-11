@@ -25,6 +25,16 @@ function validate_order_transition(array $order, string $nextStatus, string $nex
         }
     }
 
+    // Optional: enforce sequential wash progression when moving forward
+    $flow = ['received', 'washing', 'drying', 'folding', 'ready', 'claimed'];
+    if ($nextStatus !== 'cancelled' && in_array($currentStatus, $flow, true) && in_array($nextStatus, $flow, true)) {
+        $currIdx = array_search($currentStatus, $flow, true);
+        $nextIdx = array_search($nextStatus, $flow, true);
+        if ($nextIdx > $currIdx + 1) {
+            return "Rule violation: Cannot skip stages from '{$currentStatus}' to '{$nextStatus}'.";
+        }
+    }
+
     return null;
 }
 
