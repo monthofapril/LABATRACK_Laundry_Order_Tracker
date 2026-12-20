@@ -1,4 +1,7 @@
 <?php
+// Never print PHP warnings into the JSON answers
+ini_set("display_errors", "0");
+
 require_once __DIR__ . "/_session.php";
 
 header("Content-Type: application/json; charset=UTF-8");
@@ -31,7 +34,9 @@ function db(): PDO {
             $caFiles = ["/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/certs/ca-certificates.crt"];
             foreach ($caFiles as $ca) {
                 if (is_file($ca)) {
-                    $options[PDO::MYSQL_ATTR_SSL_CA] = $ca;
+                    // PHP 8.5 renamed this constant
+                    $sslCaAttr = defined("Pdo\\Mysql::ATTR_SSL_CA") ? constant("Pdo\\Mysql::ATTR_SSL_CA") : PDO::MYSQL_ATTR_SSL_CA;
+                    $options[$sslCaAttr] = $ca;
                     break;
                 }
             }
@@ -42,7 +47,7 @@ function db(): PDO {
             $pdo = new PDO($dsn, $username, $password, $options);
         } catch (PDOException $e) {
             error_log($e->getMessage()); // shown in the server logs only
-            json_out(["error" => "Database connection failed"], 500);
+            json_out(["error" => "Database connection failed", "details" => $e->getMessage()], 500); // TEMPORARY: remove "details" once it works
         }
     }
     return $pdo;
