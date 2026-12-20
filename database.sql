@@ -1,4 +1,5 @@
 -- Drop tables in reverse order of dependencies
+DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS status_logs;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS services;
@@ -56,6 +57,13 @@ CREATE TABLE status_logs (
     changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+
+-- 5. Sessions table (remembers who is logged in)
+CREATE TABLE sessions (
+    session_id VARCHAR(128) PRIMARY KEY,
+    data TEXT NOT NULL,
+    expires_at INT NOT NULL
 );
 
 -- SEED DATA FOR POSTMAN TESTING
