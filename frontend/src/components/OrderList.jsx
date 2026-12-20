@@ -55,6 +55,8 @@ export default function OrdersList({ user }) {
 
   const [orders, setOrders] = useState([]);
   const [services, setServices] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [customerId, setCustomerId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [errorStatus, setErrorStatus] = useState(null);
@@ -100,6 +102,11 @@ export default function OrdersList({ user }) {
 
       setOrders(orderList);
       setServices(serviceList);
+
+      if (canManageOrders) {
+        const acc = await api.get("/api/accounts.php").catch(() => ({}));
+        setAccounts(Array.isArray(acc?.accounts) ? acc.accounts : []);
+      }
 
       const initialLogs = {};
       for (const ord of orderList) {
@@ -156,7 +163,9 @@ export default function OrdersList({ user }) {
         customer_phone: customerPhone.trim() || "09000000000",
         service_id: serviceId ? Number(serviceId) : null,
         weight_kg: Number(weightKg) || 1,
+        customer_id: customerId ? Number(customerId) : null,
       });
+      setCustomerId("");
       setCustomerName("");
       setCustomerPhone("");
       setWeightKg("");
@@ -365,6 +374,19 @@ export default function OrdersList({ user }) {
             onChange={(e) => setCustomerName(e.target.value)}
             required
           />
+          <select
+            className="lt-select"
+            value={customerId}
+            onChange={(e) => setCustomerId(e.target.value)}
+            aria-label="Customer account"
+          >
+            <option value="">No account (walk-in)</option>
+            {accounts.map((acc) => (
+              <option key={acc.id} value={acc.id}>
+                {acc.full_name} ({acc.username})
+              </option>
+            ))}
+          </select>
           <input
             type="text"
             className="lt-input"
