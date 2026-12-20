@@ -16,7 +16,7 @@ CREATE TABLE users (
 );
 
 -- 2. Services table (Laundry service types & pricing per kg)
-CREATE TABLE services (
+CREATE TABLE services (x
     service_id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(50) NOT NULL UNIQUE,
     price_per_kg DECIMAL(10,2) NOT NULL,
@@ -72,7 +72,7 @@ CREATE TABLE sessions (
 INSERT INTO users (username, full_name, password_hash, role) VALUES
 ('admin', 'April Guilot (Admin)', '$2y$10$CQSu5G4VzTWiUvzkSPuUPuFZLutcrorONR27JUd9Qt9xVp.wnEO9q', 'admin'),
 ('customer', 'Amber Bautista (Customer)', '$2y$10$48DMRQVZwuTJnwRKLeOrUeg9AxzKRpEWAx155Ke6UN9K4UAQPkVOO', 'customer'),
-('user', 'Benedict Sy (User)', '$2y$10$umfJaTzTDOYwJ9oBaIXroexB1v0sjUhx470Qa6mWEGa1Qhjij9cc6', 'user');
+('user', 'Benedict Sy', '$2y$10$umfJaTzTDOYwJ9oBaIXroexB1v0sjUhx470Qa6mWEGa1Qhjij9cc6', 'user');
 
 -- Services (Includes an 'inactive' service to test rule failure when creating orders)
 INSERT INTO services (name, price_per_kg, min_kg, status) VALUES

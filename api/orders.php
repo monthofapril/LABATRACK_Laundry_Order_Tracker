@@ -50,12 +50,22 @@ if ($method === 'POST') {
     $serviceId = (int)($input['service_id'] ?? 0);
     $weightKg = (float)($input['weight_kg'] ?? 0);
     $paymentStatus = $input['payment_status'] ?? 'unpaid';
+    $customerId = (int)($input['customer_id'] ?? 0);
 
     if ($customerName === '' || $customerPhone === '' || $serviceId <= 0 || $weightKg <= 0) {
         json_out(["error" => "customer_name, customer_phone, service_id, and weight_kg (> 0) are required"], 400);
     }
     if (!in_array($paymentStatus, ['unpaid', 'paid'], true)) {
         json_out(["error" => "Invalid payment_status"], 400);
+    }
+
+    // Optional: link the order to a customer account so they can see it
+    if ($customerId > 0) {
+        $check = $pdo->prepare("SELECT user_id FROM users WHERE user_id = :id AND role NOT IN ('admin', 'staff')");
+        $check->execute([":id" => $customerId]);
+        if (!$check->fetch()) {
+            json_out(["error" => "Customer account not found"], 400);
+        }
     }
 
     $stmt = $pdo->prepare("SELECT * FROM services WHERE service_id = :id");
@@ -79,8 +89,8 @@ if ($method === 'POST') {
     $pdo->beginTransaction();
     try {
         $insert = $pdo->prepare("
-            INSERT INTO orders (claim_code, customer_name, customer_phone, service_id, weight_kg, total_amount, status, payment_status, user_id)
-            VALUES (:claim_code, :customer_name, :customer_phone, :service_id, :weight_kg, :total_amount, 'received', :payment_status, :user_id)
+            INSERT INTO orders (claim_code, customer_name, customer_phone, service_id, weight_kg, total_amount, status, payment_status, user_id, customer_id)
+            VALUES (:claim_code, :customer_name, :customer_phone, :service_id, :weight_kg, :total_amount, 'received', :payment_status, :user_id, :customer_id)
         ");
         $insert->execute([
             ":claim_code" => $claimCode,
@@ -90,7 +100,8 @@ if ($method === 'POST') {
             ":weight_kg" => $weightKg,
             ":total_amount" => $totalAmount,
             ":payment_status" => $paymentStatus,
-            ":user_id" => $user['id']
+            ":user_id" => $user['id'],
+            ":customer_id" => $customerId > 0 ? $customerId : null
         ]);
 
         $orderId = (int)$pdo->lastInsertId();
